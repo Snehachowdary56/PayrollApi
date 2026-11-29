@@ -19,14 +19,63 @@ A full-stack app for managing employees, recording timesheets, and calculating p
   - All rules are configurable in `appsettings.json`
 - **Swagger UI** for exploring and testing the API in the browser
 
+## SQL Server (T-SQL) version of the database
+
+[`sql/`](sql/) holds a SQL Server schema and **T-SQL stored procedures** that apply the same pay rules as the C# `PayrollCalculator`:
+
+| Object | What it does |
+|---|---|
+| `01_schema.sql` | `Employees` and `TimesheetEntries` tables with a unique email, hours between 0 and 24, one entry per employee per day, a cascade delete and an index on the work date |
+| `dbo.fn_WeekStart` | Monday of a date's week, correct whatever the server's `DATEFIRST` setting is |
+| `dbo.usp_CalculatePayStub` | Pay stub for one employee and period: weekly overtime (CTEs), rounding to cents, tax; clear `THROW` errors for a backwards period or unknown employee |
+| `dbo.usp_DepartmentPaySummary` | Employees, regular and overtime hours, and gross pay per department |
+| `dbo.usp_UpsertTimesheetEntry` | Adds or updates one day's hours inside a transaction, with input validation |
+
+**Tests:** [`tests/PayrollApi.SqlServerTests`](tests/PayrollApi.SqlServerTests) runs in CI against a real **SQL Server 2022** container. It covers:
+- pay stubs from the stored procedure match the C# calculator exactly, across 5 scenarios (overtime, weekend work, rounding, an empty period, a period starting mid-week);
+- the upsert adds or updates correctly, and its validation errors work;
+- the database blocks duplicate emails;
+- department totals add up;
+- the week starts on Monday whatever the `DATEFIRST` setting is.
+
+Run locally with a SQL Server instance:
+
+```bash
+export PAYROLL_SQLSERVER="Server=localhost,1433;User Id=sa;Password=...;TrustServerCertificate=True"
+dotnet test tests/PayrollApi.SqlServerTests
+```
+
+## Vue.js front end with Web Components
+
+[`vue-demo/`](vue-demo/) is a second front end: a **Vue.js 3** page built from three framework-free **Web Components** (custom elements with Shadow DOM):
+
+| Component | Role |
+|---|---|
+| `<employee-card>` | An employee's name, department and rate, set by attributes. It fires a `select` event that crosses the shadow boundary, and is keyboard accessible with `aria-pressed`. |
+| `<pay-stub-card>` | A pay stub, set through a JavaScript property (`:stub.prop` in Vue) |
+| `<hours-bar>` | One week's hours, with overtime shown in a different colour |
+
+**How it works:**
+- Vue is told these tags are custom elements (`isCustomElement`). Data goes in as attributes or properties, and events come back out.
+- The components are reusable in any page or framework.
+- The pay rules in `src/payroll.js` match the C# and T-SQL versions.
+
+**Tests:** 11 Vitest tests cover the components, the pay rules and the Vue page. CI publishes the demo to GitHub Pages under `/vue/`.
+
+![Vue.js with Web Components](docs/vue-web-components.png)
+
+```bash
+cd vue-demo && npm install && npm test && npm run dev
+```
+
 ## Tech stack
 
 | Area | Technology |
 |---|---|
 | Language / framework | C#, .NET 10, ASP.NET Core Web API |
-| Data | Entity Framework Core, SQLite |
+| Data | Entity Framework Core, SQLite; SQL Server 2022 with T-SQL stored procedures |
 | Testing | xUnit (unit + integration tests with `WebApplicationFactory`) |
-| Front end | Angular 22, TypeScript, RxJS, reactive forms, Vitest |
+| Front end | Angular 22, TypeScript, RxJS, reactive forms, Vitest; Vue.js 3 with Web Components |
 | DevOps | Docker, GitHub Actions, GitHub Pages (demo) |
 
 ## Project structure
